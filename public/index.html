@@ -59,7 +59,7 @@
     <!-- Feed de noticias -->
     <section>
       <div class="flex items-center justify-between mb-4">
-        <h2 id="feed-title" class="font-serif text-xl font-600">Noticias nacionales</h2>
+        <h2 id="feed-title" class="font-serif text-xl font-600">Últimas noticias</h2>
         <span id="selected-count" class="text-sm text-ink/60"></span>
       </div>
       <div id="feed" class="grid gap-4"></div>
@@ -102,6 +102,7 @@
       mode: 'nacional',        // 'nacional' | 'buscar' | nombre de categoría
       query: '',
       offset: 0,
+      offsetStack: [],         // historial de offsets para "Anterior"
       pageSize: 15,
       selected: new Map(),     // id -> noticia
       history: [],             // {role, content}
@@ -110,10 +111,11 @@
     };
 
     const CATEGORIAS = [
-      { key: 'nacional', label: 'Nacional' },
+      { key: 'nacional', label: 'Últimas' },
       { key: 'deportes', label: 'Deportes' },
       { key: 'economia', label: 'Economía' },
       { key: 'internacional', label: 'Internacional' },
+      { key: 'tecnologia', label: 'Tecnología' },
       { key: 'tendencias', label: 'Tendencias' },
       { key: 'espectaculos', label: 'Espectáculos' },
     ];
@@ -161,8 +163,10 @@
           state.mode = c.key;
           state.query = '';
           state.offset = 0;
+          state.offsetStack = [];
           $('search-input').value = '';
-          $('feed-title').textContent = 'Noticias: ' + c.label;
+          $('feed-title').textContent =
+            c.key === 'nacional' ? 'Últimas noticias' : 'Tema: ' + c.label;
           renderTabs();
           cargarFeed();
         };
@@ -178,18 +182,20 @@
         state.mode = 'buscar';
         state.query = q;
         state.offset = 0;
+        state.offsetStack = [];
         $('feed-title').textContent = 'Resultados: "' + q + '"';
         renderTabs();
         cargarFeed();
       });
       $('prev-btn').addEventListener('click', () => {
-        if (state.offset <= 0) return;
-        state.offset = Math.max(0, state.offset - state.pageSize);
+        if (!state.offsetStack.length) return;
+        state.offset = state.offsetStack.pop();
         cargarFeed();
       });
       $('next-btn').addEventListener('click', () => {
-        if (state.lastCount < state.pageSize) return;
-        state.offset += state.pageSize;
+        if (state.mode === 'nacional' || state.lastCount === 0) return;
+        state.offsetStack.push(state.offset);
+        state.offset += state.lastCount;   // avanza por los resultados mostrados
         cargarFeed();
       });
       $('model-select').addEventListener('change', (e) => { state.model = e.target.value; });
@@ -287,10 +293,11 @@
     }
 
     function updatePagination() {
-      const page = Math.floor(state.offset / state.pageSize) + 1;
-      $('page-indicator').textContent = 'Página ' + page;
-      $('prev-btn').disabled = state.offset <= 0;
-      $('next-btn').disabled = state.lastCount < state.pageSize;
+      const esGeneral = state.mode === 'nacional';
+      const page = state.offsetStack.length + 1;
+      $('page-indicator').textContent = esGeneral ? 'Feed general' : 'Página ' + page;
+      $('prev-btn').disabled = esGeneral || state.offsetStack.length === 0;
+      $('next-btn').disabled = esGeneral || state.lastCount === 0;
     }
 
     // ----------------------- Chat -----------------------

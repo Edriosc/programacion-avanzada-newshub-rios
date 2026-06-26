@@ -82,16 +82,20 @@ class NewsSource(ABC):
         """Nombre legible de la fuente."""
 
     @abstractmethod
-    def fetch_categoria(self, categoria: str, offset: int = 0) -> list[Noticia]:
-        """Obtiene noticias de una categoría dada."""
+    def fetch_ultimas(self, offset: int = 0) -> list[Noticia]:
+        """Feed general con las últimas noticias (todas las secciones)."""
 
     @abstractmethod
     def buscar(self, query: str, offset: int = 0) -> list[Noticia]:
         """Busca noticias por término."""
 
+    @abstractmethod
+    def fetch_categoria(self, categoria: str, offset: int = 0) -> list[Noticia]:
+        """Obtiene noticias de una categoría/tema dado."""
+
     def fetch_nacional(self, offset: int = 0) -> list[Noticia]:
-        """Atajo: noticias nacionales (reutiliza :meth:`fetch_categoria`)."""
-        return self.fetch_categoria("nacional", offset=offset)
+        """Endpoint requerido. En BioBioChile el feed base es general (últimas)."""
+        return self.fetch_ultimas(offset=offset)
 
 
 class BioBioChileSource(NewsSource):
@@ -101,14 +105,17 @@ class BioBioChileSource(NewsSource):
     BUSCAR_URL = "https://www.biobiochile.cl/lista/api/buscador"
     MAX_RESULTADOS = 15
 
-    # Categorías soportadas -> slug usado por la API (group-<slug>).
+    # Importante: el endpoint de lista de BioBioChile IGNORA el parámetro de
+    # categoría (siempre devuelve el feed general). Por eso las "categorías" se
+    # resuelven vía el buscador, que sí filtra. Cada clave mapea al término de
+    # búsqueda que mejor representa la sección.
     CATEGORIAS: dict[str, str] = {
-        "nacional": "group-nacional",
-        "deportes": "group-deportes",
-        "economia": "group-economia",
-        "internacional": "group-internacional",
-        "tendencias": "group-tendencias",
-        "espectaculos": "group-espectaculos",
+        "deportes": "deportes",
+        "economia": "economía",
+        "internacional": "internacional",
+        "tecnologia": "tecnología",
+        "tendencias": "tendencias",
+        "espectaculos": "espectáculos",
     }
 
     @property
@@ -141,7 +148,7 @@ class BioBioChileSource(NewsSource):
         if isinstance(data, list):
             return [x for x in data if isinstance(x, dict)]
         if isinstance(data, dict):
-            for clave in ("data", "posts", "noticias", "results", "items", "lista"):
+            for clave in ("notas", "data", "posts", "noticias", "results", "items", "lista"):
                 valor = data.get(clave)
                 if isinstance(valor, list):
                     return [x for x in valor if isinstance(x, dict)]
@@ -166,19 +173,24 @@ class BioBioChileSource(NewsSource):
         # Solo noticias con título; recorta al máximo permitido.
         return [n for n in noticias if n.titulo][: self.MAX_RESULTADOS]
 
+    def fetch_ultimas(self, offset: int = 0) -> list[Noticia]:
+        """Feed general de últimas noticias (el parámetro de categoría se ignora)."""
+        params = {
+            "offset": offset,
+            "categorias": "group-nacional",
+            "t": int(time.time()),
+        }
+        return self._parse_lista(self._get_json(self.LISTA_URL, params))
+
     def fetch_categoria(self, categoria: str, offset: int = 0) -> list[Noticia]:
-        slug = self.CATEGORIAS.get(categoria.lower())
-        if slug is None:
+        """Resuelve una categoría/tema reutilizando el buscador (polimorfismo)."""
+        termino = self.CATEGORIAS.get(categoria.lower())
+        if termino is None:
             raise NewsAPIError(
                 f"Categoría no soportada: '{categoria}'. "
                 f"Opciones: {', '.join(self.CATEGORIAS)}."
             )
-        params = {
-            "offset": offset,
-            "categorias": slug,
-            "t": int(time.time()),
-        }
-        return self._parse_lista(self._get_json(self.LISTA_URL, params))
+        return self.buscar(termino, offset=offset)
 
     def buscar(self, query: str, offset: int = 0) -> list[Noticia]:
         params = {
