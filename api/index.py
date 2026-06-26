@@ -45,13 +45,13 @@ _chat_client = ChatClient(
     referer=os.environ.get("APP_URL", "https://newshub.vercel.app"),
 )
 
-# Modelos del tier gratuito de OpenRouter ofrecidos en el dropdown.
+# Listado de respaldo (solo se usa si la consulta dinámica a OpenRouter falla).
 # Los slugs ":free" rotan; verifícalos en https://openrouter.ai/models
 MODELOS_DISPONIBLES: list[dict[str, str]] = [
-    {"id": "google/gemini-2.0-flash-exp:free", "nombre": "Gemini 2.0 Flash (free)"},
     {"id": "meta-llama/llama-3.3-70b-instruct:free", "nombre": "Llama 3.3 70B (free)"},
     {"id": "deepseek/deepseek-chat-v3-0324:free", "nombre": "DeepSeek V3 (free)"},
     {"id": "qwen/qwen-2.5-72b-instruct:free", "nombre": "Qwen 2.5 72B (free)"},
+    {"id": "google/gemma-3-12b-it:free", "nombre": "Gemma 3 12B (free)"},
 ]
 
 _FRONTEND = Path(__file__).resolve().parent.parent / "public" / "index.html"
@@ -111,7 +111,8 @@ def noticias_categoria(categoria: str, offset: int = Query(0, ge=0)) -> Noticias
 # --- Rutas de chat ----------------------------------------------------------
 @app.get("/api/modelos")
 def modelos() -> dict[str, list[dict[str, str]]]:
-    return {"modelos": MODELOS_DISPONIBLES}
+    disponibles = _chat_client.listar_modelos()
+    return {"modelos": disponibles or MODELOS_DISPONIBLES}
 
 
 @app.post("/api/chat", response_model=ChatResponse)

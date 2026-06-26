@@ -266,6 +266,7 @@ class ChatClient:
     """Encapsula la comunicación con OpenRouter (API compatible con OpenAI)."""
 
     BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
+    MODELS_URL = "https://openrouter.ai/api/v1/models"
 
     def __init__(
         self,
@@ -292,6 +293,27 @@ class ChatClient:
             "X-Title": self._title,
             "Content-Type": "application/json",
         }
+
+    def listar_modelos(self, limite: int = 12) -> list[dict[str, str]]:
+        """Lista modelos del tier gratuito disponibles ahora en OpenRouter.
+
+        Devuelve ``[]`` si la llamada falla, para que la ruta pueda usar un
+        listado de respaldo.
+        """
+        try:
+            resp = self._client.get(self.MODELS_URL, timeout=self._timeout)
+            resp.raise_for_status()
+            data = resp.json().get("data", [])
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return []
+        modelos: list[dict[str, str]] = []
+        for m in data:
+            mid = str(m.get("id", ""))
+            if mid.endswith(":free"):
+                modelos.append({"id": mid, "nombre": str(m.get("name", mid))})
+            if len(modelos) >= limite:
+                break
+        return modelos
 
     def complete(
         self,
