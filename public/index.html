@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NewsHub &amp; AI Chat</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['"Source Serif 4"', 'Georgia', 'serif'],
+          },
+          colors: {
+            ink: '#14181f',
+            paper: '#f7f6f3',
+            accent: '#1c4ed8',
+            live: '#e5484d',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body { background: #f7f6f3; }
+    .skeleton { background: linear-gradient(90deg,#e9e8e4 25%,#f1f0ec 37%,#e9e8e4 63%); background-size:400% 100%; animation: shimmer 1.4s ease infinite; }
+    @keyframes shimmer { 0%{background-position:100% 0} 100%{background-position:0 0} }
+    .chat-scroll::-webkit-scrollbar { width: 6px; }
+    .chat-scroll::-webkit-scrollbar-thumb { background:#cdccc6; border-radius:3px; }
+    @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+  </style>
+</head>
+<body class="font-sans text-ink min-h-screen">
+  <!-- Header -->
+  <header class="border-b border-ink/10 bg-white/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-4 flex-wrap">
+        <h1 class="font-serif text-2xl font-700 flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-live animate-pulse"></span>
+          NewsHub <span class="text-accent">&amp; AI Chat</span>
+        </h1>
+        <form id="search-form" class="flex items-center gap-2 flex-1 max-w-md min-w-[220px]">
+          <input id="search-input" type="search" placeholder="Buscar noticias…"
+            class="w-full px-3 py-2 rounded-lg border border-ink/15 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+          <button type="submit" class="px-3 py-2 rounded-lg bg-ink text-white text-sm font-500 hover:bg-ink/90">Buscar</button>
+        </form>
+      </div>
+      <!-- Tabs de categorías (extensión: polimorfismo) -->
+      <nav id="tabs" class="flex gap-1 flex-wrap text-sm"></nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
+    <!-- Feed de noticias -->
+    <section>
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="feed-title" class="font-serif text-xl font-600">Noticias nacionales</h2>
+        <span id="selected-count" class="text-sm text-ink/60"></span>
+      </div>
+      <div id="feed" class="grid gap-4"></div>
+
+      <!-- Paginación -->
+      <div class="flex items-center justify-center gap-4 mt-6">
+        <button id="prev-btn" class="px-4 py-2 rounded-lg border border-ink/15 bg-white text-sm font-500 disabled:opacity-40 hover:bg-ink/5">← Anterior</button>
+        <span id="page-indicator" class="text-sm text-ink/70">Página 1</span>
+        <button id="next-btn" class="px-4 py-2 rounded-lg border border-ink/15 bg-white text-sm font-500 disabled:opacity-40 hover:bg-ink/5">Siguiente →</button>
+      </div>
+    </section>
+
+    <!-- Columna lateral: chat -->
+    <aside class="lg:sticky lg:top-24 self-start flex flex-col h-[78vh] bg-white rounded-xl border border-ink/10 overflow-hidden">
+      <div class="px-4 py-3 border-b border-ink/10 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <label class="text-xs font-600 uppercase tracking-wide text-ink/50">Modelo</label>
+          <button id="clear-chat" class="text-xs text-live hover:underline">Limpiar chat</button>
+        </div>
+        <select id="model-select" class="w-full px-2 py-2 rounded-lg border border-ink/15 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-accent/40"></select>
+        <div class="flex gap-2">
+          <button id="summarize-btn" class="flex-1 px-2 py-1.5 rounded-lg bg-accent/10 text-accent text-xs font-600 hover:bg-accent/20">Resumir selección</button>
+          <button id="export-btn" class="flex-1 px-2 py-1.5 rounded-lg border border-ink/15 text-xs font-600 hover:bg-ink/5">Exportar .md</button>
+        </div>
+      </div>
+
+      <div id="chat-log" class="chat-scroll flex-1 overflow-y-auto px-4 py-4 space-y-3 text-sm"></div>
+
+      <form id="chat-form" class="p-3 border-t border-ink/10 flex gap-2">
+        <input id="chat-input" type="text" placeholder="Pregunta sobre las noticias…" autocomplete="off"
+          class="flex-1 px-3 py-2 rounded-lg border border-ink/15 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        <button type="submit" id="send-btn" class="px-3 py-2 rounded-lg bg-accent text-white text-sm font-600 hover:bg-accent/90 disabled:opacity-50">Enviar</button>
+      </form>
+    </aside>
+  </main>
+
+  <script>
+    // ----------------------- Estado de la aplicación -----------------------
+    const state = {
+      mode: 'nacional',        // 'nacional' | 'buscar' | nombre de categoría
+      query: '',
+      offset: 0,
+      pageSize: 15,
+      selected: new Map(),     // id -> noticia
+      history: [],             // {role, content}
+      model: '',
+      lastCount: 0,
+    };
+
+    const CATEGORIAS = [
+      { key: 'nacional', label: 'Nacional' },
+      { key: 'deportes', label: 'Deportes' },
+      { key: 'economia', label: 'Economía' },
+      { key: 'internacional', label: 'Internacional' },
+      { key: 'tendencias', label: 'Tendencias' },
+      { key: 'espectaculos', label: 'Espectáculos' },
+    ];
+
+    const $ = (id) => document.getElementById(id);
+
+    // ----------------------- Carga inicial -----------------------
+    async function init() {
+      renderTabs();
+      await loadModels();
+      bindEvents();
+      cargarFeed();
+    }
+
+    async function loadModels() {
+      try {
+        const res = await fetch('/api/modelos');
+        const data = await res.json();
+        const sel = $('model-select');
+        sel.innerHTML = '';
+        data.modelos.forEach((m) => {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.nombre;
+          sel.appendChild(opt);
+        });
+        state.model = data.modelos[0]?.id || '';
+      } catch (e) {
+        $('model-select').innerHTML = '<option>Sin modelos</option>';
+      }
+    }
+
+    function renderTabs() {
+      const nav = $('tabs');
+      nav.innerHTML = '';
+      CATEGORIAS.forEach((c) => {
+        const b = document.createElement('button');
+        b.textContent = c.label;
+        b.dataset.key = c.key;
+        b.className = 'px-3 py-1 rounded-full border transition ' +
+          (state.mode === c.key
+            ? 'bg-ink text-white border-ink'
+            : 'bg-white border-ink/15 hover:bg-ink/5');
+        b.onclick = () => {
+          state.mode = c.key;
+          state.query = '';
+          state.offset = 0;
+          $('search-input').value = '';
+          $('feed-title').textContent = 'Noticias: ' + c.label;
+          renderTabs();
+          cargarFeed();
+        };
+        nav.appendChild(b);
+      });
+    }
+
+    function bindEvents() {
+      $('search-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const q = $('search-input').value.trim();
+        if (!q) return;
+        state.mode = 'buscar';
+        state.query = q;
+        state.offset = 0;
+        $('feed-title').textContent = 'Resultados: "' + q + '"';
+        renderTabs();
+        cargarFeed();
+      });
+      $('prev-btn').addEventListener('click', () => {
+        if (state.offset <= 0) return;
+        state.offset = Math.max(0, state.offset - state.pageSize);
+        cargarFeed();
+      });
+      $('next-btn').addEventListener('click', () => {
+        if (state.lastCount < state.pageSize) return;
+        state.offset += state.pageSize;
+        cargarFeed();
+      });
+      $('model-select').addEventListener('change', (e) => { state.model = e.target.value; });
+      $('clear-chat').addEventListener('click', limpiarChat);
+      $('chat-form').addEventListener('submit', enviarMensaje);
+      $('summarize-btn').addEventListener('click', resumir);
+      $('export-btn').addEventListener('click', exportarMarkdown);
+    }
+
+    // ----------------------- Feed de noticias -----------------------
+    function endpointActual() {
+      const t = `t=${Date.now()}`;
+      if (state.mode === 'buscar') {
+        return `/api/noticias/buscar?q=${encodeURIComponent(state.query)}&offset=${state.offset}&${t}`;
+      }
+      if (state.mode === 'nacional') {
+        return `/api/noticias/nacional?offset=${state.offset}&${t}`;
+      }
+      return `/api/noticias/${encodeURIComponent(state.mode)}?offset=${state.offset}&${t}`;
+    }
+
+    function skeleton() {
+      const feed = $('feed');
+      feed.innerHTML = '';
+      for (let i = 0; i < 5; i++) {
+        const d = document.createElement('div');
+        d.className = 'p-4 rounded-xl bg-white border border-ink/10';
+        d.innerHTML = `
+          <div class="skeleton h-5 w-3/4 rounded mb-3"></div>
+          <div class="skeleton h-3 w-1/4 rounded mb-3"></div>
+          <div class="skeleton h-3 w-full rounded mb-2"></div>
+          <div class="skeleton h-3 w-5/6 rounded"></div>`;
+        feed.appendChild(d);
+      }
+    }
+
+    async function cargarFeed() {
+      skeleton();
+      updatePagination();
+      try {
+        const res = await fetch(endpointActual());
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || 'Error al cargar noticias');
+        }
+        const data = await res.json();
+        state.lastCount = data.count;
+        renderNoticias(data.resultados);
+      } catch (e) {
+        $('feed').innerHTML =
+          `<div class="p-6 rounded-xl bg-white border border-live/30 text-sm text-ink/70">
+            No se pudieron cargar las noticias. ${escapeHtml(e.message)}
+           </div>`;
+      }
+      updatePagination();
+    }
+
+    function renderNoticias(noticias) {
+      const feed = $('feed');
+      feed.innerHTML = '';
+      if (!noticias.length) {
+        feed.innerHTML = '<div class="p-6 rounded-xl bg-white border border-ink/10 text-sm text-ink/60">Sin resultados.</div>';
+        return;
+      }
+      noticias.forEach((n) => {
+        const checked = state.selected.has(n.id);
+        const card = document.createElement('article');
+        card.className = 'p-4 rounded-xl bg-white border border-ink/10 hover:border-ink/25 transition';
+        card.innerHTML = `
+          <div class="flex items-start gap-3">
+            <input type="checkbox" data-id="${escapeAttr(n.id)}" ${checked ? 'checked' : ''}
+              class="mt-1.5 accent-accent shrink-0 w-4 h-4 cursor-pointer" title="Usar como contexto del chat" />
+            <div class="min-w-0">
+              <a href="${escapeAttr(n.url)}" target="_blank" rel="noopener"
+                 class="font-serif text-lg font-600 leading-snug hover:text-accent">${escapeHtml(n.titulo)}</a>
+              <p class="text-xs text-ink/50 mt-1">${escapeHtml(n.fecha)}</p>
+              <p class="text-sm text-ink/75 mt-2">${escapeHtml(extracto(n.contenido))}</p>
+            </div>
+          </div>`;
+        const cb = card.querySelector('input[type="checkbox"]');
+        cb.addEventListener('change', () => toggleSeleccion(n, cb.checked));
+        feed.appendChild(card);
+      });
+    }
+
+    function toggleSeleccion(noticia, checked) {
+      if (checked) state.selected.set(noticia.id, noticia);
+      else state.selected.delete(noticia.id);
+      updateSelectedCount();
+    }
+
+    function updateSelectedCount() {
+      const n = state.selected.size;
+      $('selected-count').textContent = n ? `${n} en contexto` : '';
+    }
+
+    function updatePagination() {
+      const page = Math.floor(state.offset / state.pageSize) + 1;
+      $('page-indicator').textContent = 'Página ' + page;
+      $('prev-btn').disabled = state.offset <= 0;
+      $('next-btn').disabled = state.lastCount < state.pageSize;
+    }
+
+    // ----------------------- Chat -----------------------
+    function contextoSeleccionado() {
+      return Array.from(state.selected.values());
+    }
+
+    function pushMensaje(role, content) {
+      state.history.push({ role, content });
+      renderChat();
+    }
+
+    function renderChat(loading = false) {
+      const log = $('chat-log');
+      log.innerHTML = '';
+      if (!state.history.length && !loading) {
+        log.innerHTML = '<p class="text-ink/40 text-center text-sm mt-6">Selecciona noticias y pregunta lo que quieras sobre ellas.</p>';
+        return;
+      }
+      state.history.forEach((m) => {
+        const isUser = m.role === 'user';
+        const wrap = document.createElement('div');
+        wrap.className = 'flex ' + (isUser ? 'justify-end' : 'justify-start');
+        wrap.innerHTML = `
+          <div class="${isUser ? 'bg-accent text-white' : 'bg-ink/5 text-ink'} max-w-[85%] px-3 py-2 rounded-2xl whitespace-pre-wrap leading-relaxed">${escapeHtml(m.content)}</div>`;
+        log.appendChild(wrap);
+      });
+      if (loading) {
+        const w = document.createElement('div');
+        w.className = 'flex justify-start';
+        w.innerHTML = `<div class="bg-ink/5 px-3 py-2 rounded-2xl flex gap-1">
+          <span class="w-2 h-2 bg-ink/40 rounded-full animate-bounce"></span>
+          <span class="w-2 h-2 bg-ink/40 rounded-full animate-bounce" style="animation-delay:.15s"></span>
+          <span class="w-2 h-2 bg-ink/40 rounded-full animate-bounce" style="animation-delay:.3s"></span>
+        </div>`;
+        log.appendChild(w);
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function enviarMensaje(e) {
+      e.preventDefault();
+      const input = $('chat-input');
+      const mensaje = input.value.trim();
+      if (!mensaje) return;
+      input.value = '';
+      const historialPrevio = [...state.history];
+      pushMensaje('user', mensaje);
+      renderChat(true);
+      $('send-btn').disabled = true;
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mensaje,
+            modelo: state.model,
+            historial: historialPrevio,
+            contexto: contextoSeleccionado(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Error en el chat');
+        pushMensaje('assistant', data.respuesta);
+      } catch (err) {
+        pushMensaje('assistant', '⚠️ ' + err.message);
+      } finally {
+        $('send-btn').disabled = false;
+      }
+    }
+
+    async function resumir() {
+      const noticias = contextoSeleccionado();
+      if (!noticias.length) {
+        pushMensaje('assistant', 'Selecciona al menos una noticia para resumir.');
+        return;
+      }
+      renderChat(true);
+      $('summarize-btn').disabled = true;
+      try {
+        const res = await fetch('/api/resumen', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ modelo: state.model, noticias }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Error al resumir');
+        pushMensaje('assistant', '📋 Resumen automático:\n\n' + data.resumen);
+      } catch (err) {
+        pushMensaje('assistant', '⚠️ ' + err.message);
+      } finally {
+        $('summarize-btn').disabled = false;
+      }
+    }
+
+    function limpiarChat() {
+      state.history = [];
+      renderChat();
+    }
+
+    function exportarMarkdown() {
+      if (!state.history.length) return;
+      const fecha = new Date().toLocaleString('es-CL');
+      let md = `# Conversación NewsHub & AI Chat\n\n_${fecha}_\n\n`;
+      state.history.forEach((m) => {
+        md += `**${m.role === 'user' ? 'Usuario' : 'Asistente'}:**\n\n${m.content}\n\n---\n\n`;
+      });
+      const blob = new Blob([md], { type: 'text/markdown' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'conversacion-newshub.md';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    // ----------------------- Utilidades -----------------------
+    function extracto(txt, n = 220) {
+      if (!txt) return '';
+      return txt.length <= n ? txt : txt.slice(0, n).replace(/\s+\S*$/, '') + '…';
+    }
+    function escapeHtml(s) {
+      return (s || '').replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function escapeAttr(s) { return escapeHtml(s); }
+
+    init();
+  </script>
+</body>
+</html>
