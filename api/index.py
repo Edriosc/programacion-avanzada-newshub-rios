@@ -19,6 +19,7 @@ from fastapi import FastAPI, Query, Request  # noqa: E402
 from fastapi.responses import HTMLResponse, JSONResponse  # noqa: E402
 
 from exceptions import ChatServiceError, ConfigurationError, NewsAPIError  # noqa: E402
+from frontend import HTML  # noqa: E402  (respaldo del frontend incrustado)
 from models import (  # noqa: E402
     ChatRequest,
     ChatResponse,
@@ -171,7 +172,7 @@ def index() -> HTMLResponse:
     frontend = _find_frontend()
     if frontend is not None:
         return HTMLResponse(frontend.read_text(encoding="utf-8"))
-    return HTMLResponse("<h1>NewsHub & AI Chat</h1><p>Falta public/index.html</p>")
+    return HTMLResponse(HTML)  # respaldo incrustado (p. ej. en Vercel)
 
 
 @app.get("/api/health")
