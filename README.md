@@ -3,35 +3,33 @@
 Agregador de noticias con asistente conversacional. Consume la API pública de
 **BioBioChile** y conversa con un LLM a través de **OpenRouter**. Backend en
 **FastAPI** (orientado a objetos), frontend en **HTML + JavaScript vanilla +
-Tailwind CSS (CDN)**, desplegable en **Vercel**.
+Tailwind CSS (CDN)**, desplegado en **Vercel**.
 
-> **URL del trabajo desplegado:** `https://TU-PROYECTO.vercel.app`
-> _(reemplazar por la URL real tras desplegar en Vercel)_
+> **URL del trabajo desplegado:** https://programacion-avanzada-newshub-rios.vercel.app
 
 ---
 
 ## Funcionalidades
 
-- Feed de noticias nacionales en tarjetas (título, fecha y extracto).
+- Feed de **últimas noticias** en tarjetas (título, fecha y extracto).
 - Búsqueda de noticias por término con resultados paginados.
-- Paginación **Anterior / Siguiente** con indicador de página.
+- Pestañas de **tema** (Deportes, Economía, Internacional, Tecnología, etc.).
+- Paginación **Anterior / Siguiente** con indicador de página (en búsqueda y temas).
 - **Checkbox** por noticia para enviarla como contexto al chat.
 - Columna lateral de chat: selector de modelo, historial, input y botón de limpiar.
 - Indicadores de carga: *skeleton* en el feed y *spinner* de "escribiendo" en el chat.
 - Historial mantenido entre turnos; el contexto seleccionado se inyecta al prompt.
+- Selector de modelos **dinámico**: se llena con los modelos gratuitos disponibles
+  en OpenRouter en el momento (con una lista de respaldo si la consulta falla).
 
 ## Extensiones implementadas
 
-Se implementaron **cuatro** extensiones (mínimo exigido: 2):
-
-1. **Endpoint de categorías con polimorfismo** — `GET /api/noticias/{categoria}`
-   (deportes, economía, internacional, tendencias, espectáculos). Resuelto con la
-   jerarquía `NewsSource` y el método polimórfico `fetch_categoria`.
+1. **Endpoint de temas/categorías con polimorfismo** — `GET /api/noticias/{categoria}`,
+   resuelto con la jerarquía `NewsSource` y el método polimórfico `fetch_categoria`.
 2. **Resumen automático** — botón "Resumir selección" (`POST /api/resumen`) que envía
    las noticias seleccionadas al LLM con un prompt fijo de resumen estructurado.
-3. **Exportación de la conversación a Markdown** — botón "Exportar .md" que descarga
-   el historial del chat.
-4. **Tests unitarios con pytest** — 10 tests sobre las clases del backend
+3. **Exportación de la conversación a Markdown** — botón "Exportar .md".
+4. **Tests unitarios con pytest** — 12 tests sobre las clases del backend
    (`tests/test_backend.py`).
 
 ---
@@ -44,12 +42,13 @@ Se implementaron **cuatro** extensiones (mínimo exigido: 2):
 │   ├── index.py        # SOLO rutas de FastAPI + cableado
 │   ├── models.py       # Clase de dominio Noticia + schemas Pydantic
 │   ├── services.py     # NewsSource (ABC) -> BioBioChileSource, ChatClient, ConversationHistory
-│   └── exceptions.py   # NewsHubError -> NewsAPIError, ChatServiceError, ConfigurationError
+│   ├── exceptions.py   # NewsHubError -> NewsAPIError, ChatServiceError, ConfigurationError
+│   └── frontend.py     # HTML del frontend incrustado (respaldo para Vercel)
 ├── public/
 │   └── index.html      # Frontend (HTML + JS vanilla + Tailwind CDN)
 ├── tests/
 │   ├── conftest.py
-│   └── test_backend.py # 10 tests con httpx.MockTransport (sin red)
+│   └── test_backend.py # 12 tests con httpx.MockTransport (sin red)
 ├── requirements.txt
 ├── vercel.json
 ├── .gitignore
@@ -76,12 +75,12 @@ Se implementaron **cuatro** extensiones (mínimo exigido: 2):
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/api/noticias/nacional?offset=` | Hasta 15 noticias nacionales |
+| GET | `/api/noticias/nacional?offset=` | Feed general de últimas noticias |
 | GET | `/api/noticias/buscar?q=&offset=` | Búsqueda paginada |
-| GET | `/api/noticias/{categoria}?offset=` | Categorías (extensión, polimorfismo) |
+| GET | `/api/noticias/{categoria}?offset=` | Temas (extensión, polimorfismo) |
 | POST | `/api/chat` | Conversa con el LLM (mensaje, modelo, historial, contexto) |
 | POST | `/api/resumen` | Resumen estructurado (extensión) |
-| GET | `/api/modelos` | Modelos disponibles para el dropdown |
+| GET | `/api/modelos` | Modelos gratuitos disponibles (dinámico) |
 | GET | `/api/health` | Estado y si OpenRouter está configurado |
 
 Cada noticia retorna: `id`, `titulo`, `url`, `contenido`, `fecha`.
@@ -92,19 +91,15 @@ Cada noticia retorna: `id`, `titulo`, `url`, `contenido`, `fecha`.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-cp .env.example .env               # y completa OPENROUTER_API_KEY
-export OPENROUTER_API_KEY="sk-or-..."   # o usa python-dotenv / variables del sistema
-
+export OPENROUTER_API_KEY="sk-or-..."   # Windows PowerShell: $env:OPENROUTER_API_KEY="sk-or-..."
 uvicorn api.index:app --reload
 ```
 
-Abre <http://localhost:8000>.
-
-> Las noticias funcionan sin API key. El chat y el resumen requieren
-> `OPENROUTER_API_KEY` definida en el entorno.
+Abre <http://localhost:8000>. Las noticias funcionan sin API key; el chat y el
+resumen requieren `OPENROUTER_API_KEY` en el entorno.
 
 ## Tests
 
@@ -115,28 +110,49 @@ pytest -q
 
 ## Despliegue en Vercel
 
-1. Sube el repositorio a GitHub (privado) e impórtalo en Vercel.
-2. En **Project → Settings → Environment Variables** define
-   `OPENROUTER_API_KEY` (y opcionalmente `APP_URL`). **Nunca** la pongas en el código.
-3. Deploy. `vercel.json` enruta todo a `api/index.py` e incluye `public/`.
+1. Repositorio (privado) importado en Vercel; framework **Other**.
+2. En **Settings → Environment Variables** se define `OPENROUTER_API_KEY`
+   (nunca en el código). Tras agregarla se hace **Redeploy**.
+3. `vercel.json` enruta todo a `api/index.py`.
+
+> Verificación rápida del despliegue: `/.../api/health` debe devolver
+> `{"ok": true, "openrouter_configurado": true}`.
 
 ---
 
 ## Modelos (tier gratuito de OpenRouter)
 
-El dropdown ofrece modelos `:free`. **Estos slugs rotan**, así que verifica los
-vigentes en <https://openrouter.ai/models> (filtro `:free`) y ajústalos en
-`MODELOS_DISPONIBLES` dentro de `api/index.py` si alguno deja de estar disponible.
-Por defecto se incluyen Gemini 2.0 Flash, Llama 3.3 70B, DeepSeek V3 y Qwen 2.5 72B.
+El dropdown se llena dinámicamente con los modelos `:free` disponibles en
+OpenRouter (`/api/modelos` consulta la API de OpenRouter). Si esa consulta falla,
+se usa una lista de respaldo en `api/index.py` (`MODELOS_DISPONIBLES`). Los slugs
+`:free` rotan y algunos pueden quedar temporalmente sin proveedor.
 
-> **Timeout de Vercel (10 s):** se limita el contexto a 5 noticias y ~700
-> caracteres por noticia (ver `ConversationHistory`). Prefiere modelos pequeños
-> y rápidos para el chat.
+> **Timeout de Vercel (10 s):** el contexto se limita a 5 noticias y ~700
+> caracteres por noticia (`ConversationHistory`). Conviene elegir modelos
+> pequeños/rápidos para el chat y evitar modelos de razonamiento lentos.
 
 ---
 
-## Notas
+## Notas y limitaciones de la fuente (BioBioChile)
 
+Estas son limitaciones de la API pública de BioBioChile, no del diseño:
+
+- El endpoint de lista (`get-todo-sin-robin`) **ignora el parámetro de categoría
+  y el offset**: siempre devuelve el mismo feed de últimas noticias. Por eso el
+  feed principal es un visualizador genérico "Últimas noticias" sin paginación.
+- Las **categorías/temas** se resuelven a través del **buscador** (que sí filtra
+  y pagina con offset); por eso son, en la práctica, búsquedas por palabra clave.
+- Los resultados del buscador vienen bajo la clave `notas` de la respuesta.
+- El parseo de campos es tolerante (`post_title`, `post_URL`, `post_content`,
+  `post_date_txt`, etc.) y limpia el HTML del contenido.
+
+## Sincronización del frontend
+
+El frontend vive en `public/index.html` (usado en local) y, de forma idéntica,
+incrustado en `api/frontend.py` como respaldo que sirve Vercel. Si se edita el
+HTML, hay que regenerar `api/frontend.py` desde `public/index.html`.
+
+## Variables de entorno
+
+- `OPENROUTER_API_KEY` — API key de OpenRouter (obligatoria para el chat).
 - `.env` nunca se versiona; solo `.env.example`.
-- El parseo de BioBioChile es tolerante a variaciones del esquema JSON; si la API
-  cambia los nombres de campos, ajusta las tuplas `_CAMPOS_*` en `services.py`.
