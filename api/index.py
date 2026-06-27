@@ -54,7 +54,24 @@ MODELOS_DISPONIBLES: list[dict[str, str]] = [
     {"id": "google/gemma-3-12b-it:free", "nombre": "Gemma 3 12B (free)"},
 ]
 
-_FRONTEND = Path(__file__).resolve().parent.parent / "public" / "index.html"
+def _find_frontend() -> Path | None:
+    """Busca public/index.html en las ubicaciones posibles (local y Vercel)."""
+    candidatos = [
+        Path(__file__).resolve().parent.parent / "public" / "index.html",
+        Path(__file__).resolve().parent / "public" / "index.html",
+        Path.cwd() / "public" / "index.html",
+        Path("/var/task/public/index.html"),
+    ]
+    for c in candidatos:
+        if c.exists():
+            return c
+    base = Path(__file__).resolve().parent
+    for _ in range(5):
+        cand = base / "public" / "index.html"
+        if cand.exists():
+            return cand
+        base = base.parent
+    return None
 
 
 # --- Manejadores de errores -------------------------------------------------
@@ -151,8 +168,9 @@ def resumen(req: ResumenRequest) -> ResumenResponse:
 # --- Frontend ---------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    if _FRONTEND.exists():
-        return HTMLResponse(_FRONTEND.read_text(encoding="utf-8"))
+    frontend = _find_frontend()
+    if frontend is not None:
+        return HTMLResponse(frontend.read_text(encoding="utf-8"))
     return HTMLResponse("<h1>NewsHub & AI Chat</h1><p>Falta public/index.html</p>")
 
 
