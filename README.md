@@ -7,6 +7,9 @@ Tailwind CSS (CDN)**, desplegado en **Vercel**.
 
 > **URL del trabajo desplegado:** https://programacion-avanzada-newshub-rios.vercel.app
 
+El presente repositorio constituye el entregable desarrollado para la Tarea 3 del curso
+**EL-4203 Programación Avanzada**.
+
 ---
 
 ## Funcionalidades
